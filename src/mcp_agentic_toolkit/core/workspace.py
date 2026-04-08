@@ -35,39 +35,51 @@ class WorkspaceManager:
         session_dir.mkdir(parents=True, exist_ok=True)
         return session_dir
 
+    def _resolve_in_session(self, session_dir: Path, path: str) -> Path | None:
+        target = session_dir / path
+        try:
+            target.resolve().relative_to(session_dir.resolve())
+        except ValueError:
+            return None
+        return target
+
     def read_file(self, path: str, session_id: str | None = None) -> dict:
         """Read a file from the workspace."""
         session_dir = self._get_session_dir(session_id)
-        file_path = session_dir / path
-
-        # Security: prevent path traversal
-        try:
-            file_path.resolve().relative_to(session_dir.resolve())
-        except ValueError:
+        file_path = self._resolve_in_session(session_dir, path)
+        if file_path is None:
             return {"error": "Path traversal detected", "success": False}
 
         if not file_path.exists():
             return {"error": f"File not found: {path}", "success": False}
+        if not file_path.is_file():
+            return {"error": f"Not a file: {path}", "success": False}
 
-        content = file_path.read_text(encoding="utf-8", errors="replace")
-        return {"content": content, "path": path, "success": True}
+        try:
+            content = file_path.read_text(encoding="utf-8", errors="replace")
+            return {"content": content, "path": path, "success": True}
+        except OSError as e:
+            return {"error": str(e), "success": False}
 
     def write_file(
         self, path: str, content: str, session_id: str | None = None
     ) -> dict:
         """Write content to a file in the workspace."""
         session_dir = self._get_session_dir(session_id)
-        file_path = session_dir / path
-
-        # Security: prevent path traversal
-        try:
-            file_path.resolve().relative_to(session_dir.resolve())
-        except ValueError:
+        file_path = self._resolve_in_session(session_dir, path)
+        if file_path is None:
             return {"error": "Path traversal detected", "success": False}
 
-        file_path.parent.mkdir(parents=True, exist_ok=True)
-        file_path.write_text(content, encoding="utf-8")
-        return {"path": path, "bytes_written": len(content.encode("utf-8")), "success": True}
+        try:
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            file_path.write_text(content, encoding="utf-8")
+            return {
+                "path": path,
+                "bytes_written": len(content.encode("utf-8")),
+                "success": True,
+            }
+        except OSError as e:
+            return {"error": str(e), "success": False}
 
     def run_code(
         self, code: str, language: str = "python", session_id: str | None = None
@@ -121,6 +133,13 @@ class WorkspaceManager:
     def run_command(self, command: str, session_id: str | None = None) -> dict:
         """Execute a shell command in the workspace directory."""
         session_dir = self._get_session_dir(session_id)
+        if not command.strip():
+            return {
+                "stdout": "",
+                "stderr": "Command cannot be empty",
+                "exit_code": -1,
+                "success": False,
+            }
 
         try:
             result = subprocess.run(
@@ -156,23 +175,23 @@ class WorkspaceManager:
     def list_files(self, path: str = ".", session_id: str | None = None) -> dict:
         """List files in a workspace directory."""
         session_dir = self._get_session_dir(session_id)
-        target_dir = session_dir / path
-
-        try:
-            target_dir.resolve().relative_to(session_dir.resolve())
-        except ValueError:
+        target_dir = self._resolve_in_session(session_dir, path)
+        if target_dir is None:
             return {"error": "Path traversal detected", "success": False}
 
         if not target_dir.is_dir():
             return {"error": f"Directory not found: {path}", "success": False}
 
         entries = []
-        for p in sorted(target_dir.iterdir()):
-            entries.append(
-                {
-                    "name": p.name,
-                    "type": "directory" if p.is_dir() else "file",
-                    "size": p.stat().st_size if p.is_file() else None,
-                }
-            )
-        return {"path": path, "entries": entries, "success": True}
+        try:
+            for p in sorted(target_dir.iterdir()):
+                entries.append(
+                    {
+                        "name": p.name,
+                        "type": "directory" if p.is_dir() else "file",
+                        "size": p.stat().st_size if p.is_file() else None,
+                    }
+                )
+            return {"path": path, "entries": entries, "success": True}
+        except OSError as e:
+            return {"error": str(e), "success": False}

@@ -1,5 +1,6 @@
 """Task scheduler using APScheduler + SQLite persistence."""
 
+import inspect
 import json
 import sqlite3
 import uuid
@@ -46,6 +47,50 @@ class TaskScheduler:
         """Register an async callback for a tool name."""
         self._callbacks[tool_name] = callback
 
+    def _parse_arguments(self, raw_arguments: str | dict | None) -> dict:
+        if raw_arguments is None:
+            return {}
+        if isinstance(raw_arguments, dict):
+            return raw_arguments
+        try:
+            parsed = json.loads(raw_arguments)
+        except (TypeError, json.JSONDecodeError):
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+
+    def _build_trigger(self, cron_expr: str) -> CronTrigger:
+        parts = cron_expr.split()
+        if len(parts) != 5:
+            raise ValueError("Invalid cron expression, expected 5 fields")
+        return CronTrigger(
+            minute=parts[0],
+            hour=parts[1],
+            day=parts[2],
+            month=parts[3],
+            day_of_week=parts[4],
+        )
+
+    def _update_run_stats(self, task_id: str):
+        conn = sqlite3.connect(self._db_path)
+        conn.execute(
+            "UPDATE tasks SET run_count = run_count + 1, last_run = ? WHERE id = ?",
+            (datetime.now(timezone.utc).isoformat(), task_id),
+        )
+        conn.commit()
+        conn.close()
+
+    async def _invoke_callback(self, tool_name: str, arguments: dict) -> tuple[bool, object]:
+        callback = self._callbacks.get(tool_name)
+        if callback is None:
+            return False, f"No callback registered for tool '{tool_name}'."
+        try:
+            result = callback(**arguments)
+            if inspect.isawaitable(result):
+                result = await result
+            return True, result
+        except Exception as e:
+            return False, e
+
     def start(self):
         """Start the scheduler and reload persisted tasks."""
         conn = sqlite3.connect(self._db_path)
@@ -54,36 +99,25 @@ class TaskScheduler:
         )
         for row in cursor.fetchall():
             task_id, name, cron, tool_name, arguments = row
-            self._schedule_job(task_id, cron, tool_name, json.loads(arguments))
+            try:
+                self._schedule_job(
+                    task_id,
+                    cron,
+                    tool_name,
+                    self._parse_arguments(arguments),
+                )
+            except Exception:
+                continue
         conn.close()
         self.scheduler.start()
 
     def _schedule_job(self, task_id: str, cron_expr: str, tool_name: str, arguments: dict):
         """Internal: add a job to APScheduler."""
-        parts = cron_expr.split()
-        trigger = CronTrigger(
-            minute=parts[0] if len(parts) > 0 else "*",
-            hour=parts[1] if len(parts) > 1 else "*",
-            day=parts[2] if len(parts) > 2 else "*",
-            month=parts[3] if len(parts) > 3 else "*",
-            day_of_week=parts[4] if len(parts) > 4 else "*",
-        )
+        trigger = self._build_trigger(cron_expr)
 
         async def job_wrapper():
-            callback = self._callbacks.get(tool_name)
-            if callback:
-                try:
-                    await callback(**arguments)
-                except Exception as e:
-                    pass  # Log error but don't crash scheduler
-            # Update run count
-            conn = sqlite3.connect(self._db_path)
-            conn.execute(
-                "UPDATE tasks SET run_count = run_count + 1, last_run = ? WHERE id = ?",
-                (datetime.now(timezone.utc).isoformat(), task_id),
-            )
-            conn.commit()
-            conn.close()
+            await self._invoke_callback(tool_name, arguments)
+            self._update_run_stats(task_id)
 
         self.scheduler.add_job(
             job_wrapper,
@@ -99,6 +133,9 @@ class TaskScheduler:
         """Add a scheduled task, returns task ID."""
         task_id = str(uuid.uuid4())[:8]
         arguments = arguments or {}
+        if not isinstance(arguments, dict):
+            raise ValueError("arguments must be a dictionary")
+        self._build_trigger(cron)
 
         conn = sqlite3.connect(self._db_path)
         conn.execute(
@@ -150,7 +187,7 @@ class TaskScheduler:
                     "name": row[1],
                     "cron": row[2],
                     "tool_name": row[3],
-                    "arguments": json.loads(row[4]),
+                    "arguments": self._parse_arguments(row[4]),
                     "created_at": row[5],
                     "last_run": row[6],
                     "run_count": row[7],
@@ -164,3 +201,13 @@ class TaskScheduler:
         """Get a specific task by ID."""
         tasks = self.list_tasks()
         return next((t for t in tasks if t["id"] == task_id), None)
+
+    async def run_task_now(self, task_id: str) -> dict:
+        task = self.get_task(task_id)
+        if not task:
+            return {"success": False, "error": f"Task {task_id} not found."}
+        ok, result = await self._invoke_callback(task["tool_name"], task["arguments"])
+        if not ok:
+            return {"success": False, "error": str(result)}
+        self._update_run_stats(task_id)
+        return {"success": True, "result": result}

@@ -24,8 +24,11 @@ def register_schedule_tools(mcp, scheduler: "TaskScheduler"):
             tool_name: The MCP tool to invoke on schedule.
             arguments: Arguments to pass to the tool.
         """
-        task_id = scheduler.add_task(name, cron, tool_name, arguments or {})
-        return f"Task '{name}' scheduled. ID: {task_id}"
+        try:
+            task_id = scheduler.add_task(name, cron, tool_name, arguments or {})
+            return f"Task '{name}' scheduled. ID: {task_id}"
+        except Exception as e:
+            return f"Failed to schedule task '{name}': {e}"
 
     @mcp.tool()
     async def list_tasks() -> str:
@@ -56,16 +59,7 @@ def register_schedule_tools(mcp, scheduler: "TaskScheduler"):
         Args:
             task_id: The ID of the task to run.
         """
-        task = scheduler.get_task(task_id)
-        if not task:
-            return f"Task {task_id} not found."
-
-        callback = scheduler._callbacks.get(task["tool_name"])
-        if not callback:
-            return f"No callback registered for tool '{task['tool_name']}'."
-
-        try:
-            result = await callback(**task["arguments"])
-            return f"Task {task_id} executed. Result: {result}"
-        except Exception as e:
-            return f"Task {task_id} failed: {e}"
+        result = await scheduler.run_task_now(task_id)
+        if not result["success"]:
+            return result["error"]
+        return f"Task {task_id} executed. Result: {result['result']}"
