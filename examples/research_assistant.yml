@@ -1,0 +1,8 @@
+name: Researcher
+description: 自动搜索、记忆文献、生成报告
+prompt: researcher
+auto_tools:
+  - search
+  - browse
+  - memorize
+  - recall

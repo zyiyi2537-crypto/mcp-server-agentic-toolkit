@@ -1,0 +1,8 @@
+name: Coder Intern
+description: 在沙箱里写代码、运行测试、Git 提交
+prompt: coder
+auto_tools:
+  - run_code
+  - run_command
+  - memorize
+  - recall

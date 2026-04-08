@@ -1,0 +1,18 @@
+memory:
+  db_path: "~/.agentic-toolkit/chromadb"
+  embedding_model: "all-MiniLM-L6-v2"
+  max_memories: 10000
+
+workspace:
+  base_dir: "~/.agentic-toolkit/workspace"
+  docker_image: "python:3.12-slim"
+  timeout_seconds: 30
+  max_output_bytes: 10240
+
+browser:
+  headless: true
+  timeout_ms: 30000
+  search_engine: "duckduckgo"
+
+scheduler:
+  db_path: "~/.agentic-toolkit/tasks.db"

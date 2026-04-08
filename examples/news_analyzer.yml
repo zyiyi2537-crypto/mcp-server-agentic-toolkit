@@ -1,0 +1,9 @@
+name: Life Assistant
+description: 记住偏好、定时提醒、网页浏览
+prompt: assistant
+auto_tools:
+  - memorize
+  - recall
+  - schedule_task
+  - browse
+  - search

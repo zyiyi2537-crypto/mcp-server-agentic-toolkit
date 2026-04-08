@@ -1,0 +1,46 @@
+[project]
+name = "mcp-server-agentic-toolkit"
+version = "0.1.0"
+description = "Give your LLM a Brain, Hands, and Memory. An MCP Server for agent capabilities."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "EDY" }]
+keywords = ["mcp", "llm", "agent", "memory", "toolkit", "sandbox", "browser"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "mcp>=1.0.0",
+    "chromadb>=0.4.0",
+    "apscheduler>=3.10.0",
+    "playwright>=1.40.0",
+    "docker>=7.0.0",
+    "pydantic-settings>=2.0.0",
+    "pyyaml>=6.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/EDY2026/mcp-server-agentic-toolkit"
+Repository = "https://github.com/EDY2026/mcp-server-agentic-toolkit"
+Issues = "https://github.com/EDY2026/mcp-server-agentic-toolkit/issues"
+
+[project.scripts]
+agentic-toolkit = "mcp_agentic_toolkit.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mcp_agentic_toolkit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
