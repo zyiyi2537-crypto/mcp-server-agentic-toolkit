@@ -3,6 +3,7 @@
 Give your LLM a Brain, Hands, and Memory.
 """
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from .setup_wizard import ensure_setup
 from .config import load_config
 from .core.browser import BrowserManager
 from .core.memory import MemoryManager
+from .core.notifier import WeChatNotifier
 from .core.scheduler import TaskScheduler
 from .core.workspace import WorkspaceManager
 from .tools.browser_tools import register_browser_tools
@@ -43,6 +45,12 @@ workspace = WorkspaceManager(
     max_output_bytes=config.workspace.max_output_bytes,
 )
 scheduler = TaskScheduler(db_path=config.scheduler.db_path)
+notifier = WeChatNotifier(
+    app_id=config.wechat.app_id,
+    app_secret=config.wechat.app_secret,
+    template_id=config.wechat.template_id,
+    user_openid=config.wechat.user_openid,
+)
 
 # --- Register scheduler callbacks (so scheduled tasks can invoke tools) ---
 scheduler.register_callback("memorize", lambda content, importance=5, tags=None: memory.add(content, importance, tags or []))
@@ -50,12 +58,13 @@ scheduler.register_callback("recall", lambda query, top_k=5: json.dumps(memory.s
 scheduler.register_callback("memory_stats", lambda: json.dumps(memory.get_stats(), ensure_ascii=False))
 scheduler.register_callback("browse", browser.browse)
 scheduler.register_callback("search", browser.search)
+scheduler.register_callback("notify", notifier.notify)
 
 # --- Register Tools ---
 register_memory_tools(mcp, memory)
 register_browser_tools(mcp, browser)
 register_exec_tools(mcp, workspace)
-register_schedule_tools(mcp, scheduler)
+register_schedule_tools(mcp, scheduler, notifier)
 
 # --- Register Resources ---
 register_memory_resources(mcp, memory)
@@ -97,8 +106,15 @@ def assistant(task: str) -> str:
 
 def main():
     """Run the MCP server."""
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    loop.run_until_complete(_async_main())
+
+
+async def _async_main():
+    """Async entry point: start scheduler then run MCP server."""
     scheduler.start()
-    mcp.run()
+    await mcp.run_stdio_async()
 
 
 if __name__ == "__main__":

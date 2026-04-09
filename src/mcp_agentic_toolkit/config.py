@@ -29,11 +29,19 @@ class SchedulerConfig(BaseSettings):
     db_path: str = Field(default="~/.agentic-toolkit/tasks.db")
 
 
+class WeChatConfig(BaseSettings):
+    app_id: str = Field(default="")
+    app_secret: str = Field(default="")
+    template_id: str = Field(default="")
+    user_openid: str = Field(default="")
+
+
 class AppConfig(BaseSettings):
     memory: MemoryConfig = MemoryConfig()
     workspace: WorkspaceConfig = WorkspaceConfig()
     browser: BrowserConfig = BrowserConfig()
     scheduler: SchedulerConfig = SchedulerConfig()
+    wechat: WeChatConfig = WeChatConfig()
 
 
 def load_config(config_path: str | None = None) -> AppConfig:

@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..core.scheduler import TaskScheduler
+    from ..core.notifier import WeChatNotifier
 
 
-def register_schedule_tools(mcp, scheduler: "TaskScheduler"):
+def register_schedule_tools(mcp, scheduler: "TaskScheduler", notifier: "WeChatNotifier" = None):
     """Register scheduler tools on the FastMCP server."""
 
     @mcp.tool()
@@ -21,7 +22,7 @@ def register_schedule_tools(mcp, scheduler: "TaskScheduler"):
         Args:
             name: Human-readable name for the task.
             cron: Cron expression (e.g., '0 9 * * *' for daily at 9am).
-            tool_name: The MCP tool to invoke on schedule.
+            tool_name: The MCP tool to invoke on schedule (memorize, recall, memory_stats, browse, search, notify).
             arguments: Arguments to pass to the tool.
         """
         try:
@@ -63,3 +64,16 @@ def register_schedule_tools(mcp, scheduler: "TaskScheduler"):
         if not result["success"]:
             return result["error"]
         return f"Task {task_id} executed. Result: {result['result']}"
+
+    if notifier:
+        @mcp.tool()
+        async def notify(title: str, content: str) -> str:
+            """Send a notification via WeChat Official Account template message.
+
+            Requires wechat.app_id, app_secret, template_id, user_openid in config.
+
+            Args:
+                title: The notification title (maps to {{first.DATA}} in template).
+                content: The notification body (maps to {{remark.DATA}} in template).
+            """
+            return await notifier.notify(title, content)

@@ -16,3 +16,9 @@ browser:
 
 scheduler:
   db_path: "~/.agentic-toolkit/tasks.db"
+
+wechat:
+  app_id: ""
+  app_secret: ""
+  template_id: ""
+  user_openid: ""

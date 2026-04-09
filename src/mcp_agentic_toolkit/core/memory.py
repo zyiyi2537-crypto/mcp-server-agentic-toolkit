@@ -199,6 +199,82 @@ class MemoryManager:
             "sources": source_counts,
         }
 
+    def export_to_markdown(
+        self,
+        min_importance: int = 0,
+        tag_filter: str | None = None,
+        limit: int = 0,
+    ) -> str:
+        """Export memories as a Markdown document."""
+        conn = sqlite3.connect(self._meta_db_path)
+        cursor = conn.execute(
+            "SELECT id, importance, tags, source, created_at, access_count, last_accessed "
+            "FROM memories WHERE importance >= ? ORDER BY created_at DESC",
+            (min_importance,),
+        )
+        rows = cursor.fetchall()
+        conn.close()
+
+        memories = []
+        for row in rows:
+            tags = json.loads(row[2])
+            if tag_filter and tag_filter not in tags:
+                continue
+            try:
+                result = self.collection.get(ids=[row[0]])
+                content = result["documents"][0] if result["documents"] else "[unavailable]"
+            except Exception:
+                content = "[unavailable]"
+            memories.append({
+                "id": row[0],
+                "content": content,
+                "importance": row[1],
+                "tags": tags,
+                "source": row[3],
+                "created_at": row[4],
+                "access_count": row[5],
+                "last_accessed": row[6],
+            })
+
+        if limit > 0:
+            memories = memories[:limit]
+
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        lines = [
+            f"# Memory Export",
+            "",
+            f"> Exported: {now}  ",
+            f"> Total: {len(memories)} memories",
+            "",
+            "---",
+            "",
+        ]
+
+        for i, m in enumerate(memories, 1):
+            tags_str = ", ".join(f"`{t}`" for t in m["tags"]) if m["tags"] else "_none_"
+            lines.extend([
+                f"## {i}. {m['content'][:80]}",
+                "",
+                f"| Field | Value |",
+                f"|-------|-------|",
+                f"| ID | `{m['id']}` |",
+                f"| Importance | {m['importance']}/10 |",
+                f"| Tags | {tags_str} |",
+                f"| Source | {m['source']} |",
+                f"| Created | {m['created_at']} |",
+                f"| Access Count | {m['access_count']} |",
+                f"| Last Accessed | {m['last_accessed']} |",
+                "",
+                "**Content:**",
+                "",
+                m["content"],
+                "",
+                "---",
+                "",
+            ])
+
+        return "\n".join(lines)
+
     def get_recent(self, limit: int = 10) -> list[dict]:
         """Get most recent memories."""
         conn = sqlite3.connect(self._meta_db_path)

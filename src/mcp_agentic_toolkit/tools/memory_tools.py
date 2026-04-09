@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -62,3 +64,32 @@ def register_memory_tools(mcp, memory: "MemoryManager"):
         importance distribution, and tag breakdown."""
         stats = memory.get_stats()
         return json.dumps(stats, ensure_ascii=False, indent=2)
+
+    @mcp.tool()
+    async def export_memories(
+        min_importance: int = 0,
+        tag: str | None = None,
+        limit: int = 0,
+    ) -> str:
+        """Export all memories as a readable Markdown file.
+
+        Args:
+            min_importance: Only export memories with importance >= this value (0 = all).
+            tag: Only export memories that contain this tag (optional).
+            limit: Max number of memories to export (0 = all).
+        """
+        md_content = memory.export_to_markdown(
+            min_importance=min_importance,
+            tag_filter=tag,
+            limit=limit,
+        )
+
+        export_dir = Path(memory._db_path).parent / "exports"
+        export_dir.mkdir(parents=True, exist_ok=True)
+
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        filename = f"memories_export_{timestamp}.md"
+        filepath = export_dir / filename
+        filepath.write_text(md_content, encoding="utf-8")
+
+        return f"Exported {md_content.count('## ') } memories to {filepath}"

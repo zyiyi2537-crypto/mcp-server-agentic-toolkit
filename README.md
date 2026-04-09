@@ -1,56 +1,74 @@
 # mcp-server-agentic-toolkit
 
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://python.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![MCP Compatible](https://img.shields.io/badge/MCP-Compatible-brightgreen.svg)](https://modelcontextprotocol.io)
+
 > 给你的 LLM 一个**大脑**、**双手**和**记忆**。
 > Give your LLM a **Brain**, **Hands**, and **Memory**.
 
----
+一个 MCP Server，让 Claude Desktop、Cursor 等 LLM 客户端拥有持久化记忆、代码执行、网页浏览、定时任务和微信推送能力。
 
-一个 MCP Server，能把任何兼容 MCP 的 LLM 客户端（Claude Desktop、Cursor、Windsurf 等）变成一个功能完整的 AI Agent —— 支持持久化记忆、代码执行、网页浏览和定时任务调度。
+## 核心能力
 
-An MCP Server that turns any compatible LLM client (Claude Desktop, Cursor, Windsurf, etc.) into a full-featured AI agent — with persistent memory, code execution, web browsing, and task scheduling.
+### 记忆系统 — 让 AI 记住你
 
-## Architecture / 项目架构
+LLM 每次对话都是从零开始？有了记忆系统，你的 AI 能跨对话记住你的偏好、项目背景和历史决策。
 
-本项目采用**三层抽象架构**（Three-layer abstraction architecture）：
-
-- **MCP 接口层 / MCP Layer** — 将核心能力封装为 MCP 的 Tools、Resources 和 Prompts
-- **核心逻辑层 / Core Layer** — 记忆管理、工作区沙箱、浏览器自动化、任务调度
-- **存储层 / Storage** — 向量数据库、元数据、文件系统
+**场景**: 你说"我喜欢 Python，项目用 FastAPI"，AI 会记住。下次你说"帮我写个接口"，它直接用 FastAPI + Python 风格生成。
 
 ```
-┌──────────────────────────────────────────────────┐
-│           LLM Client (Claude / Cursor)            │
-│                    MCP Protocol                   │
-├──────────────────────────────────────────────────┤
-│  MCP Layer                                        │
-│  ├── Tools: memorize, recall, browse, exec, ...   │
-│  ├── Resources: memory://short-term, memory://stats│
-│  └── Prompts: researcher, coder, assistant        │
-├──────────────────────────────────────────────────┤
-│  Core Layer                                       │
-│  ├── MemoryManager   (ChromaDB + SQLite)          │
-│  ├── WorkspaceManager (Docker sandbox + Git)      │
-│  ├── BrowserManager   (Playwright)                │
-│  └── TaskScheduler    (APScheduler)               │
-├──────────────────────────────────────────────────┤
-│  Storage                                          │
-│  ├── ChromaDB   (vector embeddings)               │
-│  ├── SQLite     (metadata + tasks)                │
-│  └── Filesystem (workspace sandbox)               │
-└──────────────────────────────────────────────────┘
+用户: 记住我是一个数据科学家，偏好用 pandas
+AI:   [调用 memorize] 已记住。
+用户: 帮我分析这个 CSV
+AI:   [调用 recall] 你是数据科学家 → 自动用 pandas 读取并分析
 ```
 
-## Quick Start / 快速开始
+### 代码沙箱 — 安全地运行代码
 
-### Install / 安装
+在 Docker 隔离环境中执行 Python / JavaScript / Bash，不怕搞坏系统。
+
+**场景**: "帮我算一下这组数据的平均值和标准差" → AI 直接写 Python 在沙箱里运行，返回结果。
+
+### 网页浏览 — 让 AI 能上网
+
+自动抓取网页内容、截取截图、搜索信息。
+
+**场景**: "查一下今天 GitHub Trending 上最热门的 Python 项目" → AI 搜索 → 抓取 → 汇报。
+
+### 定时任务 + 微信推送 — 让 AI 主动找你
+
+设置 cron 定时任务，执行结果通过微信公众号模板消息推送到你的手机。
+
+**场景**: "每天早上 9 点查天气推送到我微信" → 设置 cron → 每天自动查询并推送。
+
+```
+你:  每天 9 点提醒我今天天气
+AI:  [设置 schedule_task + notify 回调]
+     ↓ 每天 9:00 自动执行
+     [搜索天气] → [调用 notify] → 微信收到消息: "北京晴 22°C"
+```
+
+### 记忆导出 — 一键备份
+
+把所有记忆导出为 Markdown 文件，方便查阅、备份和迁移。
+
+```
+你:  导出所有记忆
+AI:  [调用 export_memories] → 生成 memories_export_20260409.md
+```
+
+## 快速开始
+
+### 1. 安装
 
 ```bash
 pip install mcp-server-agentic-toolkit
 ```
 
-### Configure / 配置 MCP 客户端
+### 2. 配置 MCP 客户端
 
-在客户端的 MCP 配置文件中添加（Add to your client's MCP config, e.g. `~/.claude/claude_desktop_config.json`）：
+在 `~/.claude/claude_desktop_config.json` 中添加：
 
 ```json
 {
@@ -64,71 +82,110 @@ pip install mcp-server-agentic-toolkit
 ```
 
 首次运行会自动在 `~/.agentic-toolkit/` 创建默认配置。
-On first run, the server auto-creates `~/.agentic-toolkit/` with default configuration.
 
-### Verify / 验证安装
+### 3. 验证
 
 ```bash
 npx @modelcontextprotocol/inspector python -m mcp_agentic_toolkit
 ```
 
-## Tools / 工具 (17)
+## 使用示例
 
-### Memory / 记忆工具
+### 场景 1：研究助手
 
-| Tool / 工具 | Description / 说明 |
+```
+你:  帮我调研 2026 年最流行的 Python Web 框架
+AI:  [search] 搜索最新信息
+     [browse] 抓取各框架官网和文档
+     [memorize] 保存调研结果到记忆
+     [run_code] 整理对比表格
+     → 给你一份完整的框架对比报告
+```
+
+### 场景 2：每日天气推送到微信
+
+```json
+// 通过 schedule_task 设置定时任务
+{
+  "name": "每日天气",
+  "cron": "0 9 * * *",
+  "tool_name": "search",
+  "arguments": {"query": "北京今天天气"}
+}
+```
+
+微信推送需要在配置文件中填入公众号凭据（见下方配置说明）。
+
+### 场景 3：代码审查 + Git 提交
+
+```
+你:  帮我检查这段代码有没有安全问题
+AI:  [read_file] 读取代码文件
+     [run_code] 运行静态分析
+     [memorize] 记住发现的问题
+     [run_command] git commit
+```
+
+### 场景 4：记忆管理
+
+```
+你:  导出所有关于项目的记忆
+AI:  [export_memories tag="project"] → 生成 Markdown 文件
+你:  查看记忆统计
+AI:  [memory_stats] → 15 条记忆，平均重要度 6.5
+```
+
+## 工具参考 (19)
+
+### 记忆 (5)
+
+| 工具 | 说明 |
 |------|------|
-| `memorize(content, importance, tags)` | Save information to long-term memory / 将信息存入长期记忆 |
-| `recall(query, top_k)` | Semantic search across stored memories / 在已存储的记忆中进行语义搜索 |
-| `forget(memory_id)` | Delete a specific memory / 删除指定记忆 |
-| `memory_stats()` | Get memory store statistics / 获取记忆存储统计信息 |
+| `memorize(content, importance, tags)` | 保存信息到长期记忆 |
+| `recall(query, top_k)` | 语义搜索记忆 |
+| `forget(memory_id)` | 删除指定记忆 |
+| `memory_stats()` | 记忆统计信息 |
+| `export_memories(min_importance, tag, limit)` | 导出记忆为 Markdown 文件 |
 
-### Browser / 浏览器工具
+### 浏览器 (3)
 
-| Tool / 工具 | Description / 说明 |
+| 工具 | 说明 |
 |------|------|
-| `browse(url)` | Fetch and extract readable content from a URL / 抓取并提取网页正文内容 |
-| `screenshot(url)` | Take a screenshot (returns base64 PNG) / 截取网页截图 |
-| `search(query, engine)` | Search the web (DuckDuckGo) / 搜索网页 |
+| `browse(url)` | 抓取网页正文 |
+| `screenshot(url)` | 网页截图 |
+| `search(query, engine)` | 搜索网页 |
 
-### Execution / 代码执行工具
+### 代码执行 (6)
 
-| Tool / 工具 | Description / 说明 |
+| 工具 | 说明 |
 |------|------|
-| `run_code(code, language)` | Execute code in an isolated Docker sandbox / 在 Docker 沙箱中执行代码 |
-| `run_command(command)` | Run a shell command in the workspace / 在工作区执行 Shell 命令 |
-| `read_file(path)` | Read a file from the workspace / 读取工作区文件 |
-| `write_file(path, content)` | Write content to a workspace file / 写入内容到工作区文件 |
-| `git_status()` | Check workspace Git status / 查看工作区 Git 状态 |
-| `list_files(path)` | List files in a workspace directory / 列出工作区目录下的文件 |
+| `run_code(code, language)` | Docker 沙箱执行代码 |
+| `run_command(command)` | 执行 Shell 命令 |
+| `read_file(path)` | 读取工作区文件 |
+| `write_file(path, content)` | 写入工作区文件 |
+| `git_status()` | 查看 Git 状态 |
+| `list_files(path)` | 列出目录文件 |
 
-### Scheduler / 调度工具
+### 调度 (5)
 
-| Tool / 工具 | Description / 说明 |
+| 工具 | 说明 |
 |------|------|
-| `schedule_task(name, cron, tool_name, arguments)` | Schedule a recurring task / 设置定时任务 |
-| `list_tasks()` | List all scheduled tasks / 列出所有已调度的任务 |
-| `cancel_task(task_id)` | Cancel a scheduled task / 取消定时任务 |
-| `run_task_now(task_id)` | Trigger a task immediately / 立即触发指定任务 |
+| `schedule_task(name, cron, tool_name, arguments)` | 设置定时任务 |
+| `list_tasks()` | 列出所有定时任务 |
+| `cancel_task(task_id)` | 取消定时任务 |
+| `run_task_now(task_id)` | 立即触发任务 |
+| `notify(title, content)` | 发送微信公众号通知 |
 
-## Resources / 资源
+## 资源
 
-| Resource / 资源 | Description / 说明 |
-|----------|------|
-| `memory://short-term` | Recent 10 memories as JSON / 最近 10 条记忆 |
-| `memory://stats` | Memory store statistics / 记忆存储统计 |
+| 资源 | 说明 |
+|------|------|
+| `memory://short-term` | 最近 10 条记忆 |
+| `memory://stats` | 记忆存储统计 |
 
-## Preset Workflows / 预设工作流
+## 配置说明
 
-`examples/` 目录提供开箱即用的 YAML 工作流模板（The `examples/` directory contains YAML workflow templates）：
-
-- **Research Assistant / 研究助手** — 自动搜索、阅读、记忆并生成报告 (auto search, read, memorize, and compile reports)
-- **Code Reviewer / 代码审查** — 编写代码、运行测试、Git 提交 (write code, run tests, commit with Git)
-- **News Analyzer / 新闻分析** — 浏览新闻、生成摘要、定时推送 (browse news, summarize, schedule daily digests)
-
-## Configuration / 配置文件
-
-默认路径 / Default config: `~/.agentic-toolkit/config.yaml`
+默认配置路径：`~/.agentic-toolkit/config.yaml`
 
 ```yaml
 memory:
@@ -149,9 +206,24 @@ browser:
 
 scheduler:
   db_path: "~/.agentic-toolkit/tasks.db"
+
+# 微信公众号推送（可选）
+wechat:
+  app_id: ""          # 公众号 AppID
+  app_secret: ""      # 公众号 AppSecret
+  template_id: ""     # 模板消息 ID
+  user_openid: ""     # 接收者的 OpenID
 ```
 
-## Development / 本地开发
+### 微信推送配置步骤
+
+1. 注册[微信公众号](https://mp.weixin.qq.com/)（服务号或订阅号）
+2. 在公众号后台获取 AppID 和 AppSecret
+3. 创建模板消息，记录 Template ID
+4. 获取用户的 OpenID（可通过公众号后台用户管理查看）
+5. 将以上信息填入 `config.yaml` 的 `wechat` 部分
+
+## 本地开发
 
 ```bash
 git clone https://github.com/EDY2026/mcp-server-agentic-toolkit.git
@@ -161,6 +233,6 @@ pytest tests/ -v
 python -m mcp_agentic_toolkit
 ```
 
-## License / 开源协议
+## License
 
 [MIT](LICENSE)
